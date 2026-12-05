@@ -1631,10 +1631,11 @@ const detailCache = new Map()
 let es = null
 let esTimer = null
 let esWasDown = false
-const STREAM_HEARTBEAT_MS = 25000
-const STREAM_SILENCE_LIMIT_MS = STREAM_HEARTBEAT_MS * 2
-let lastStreamAt = 0
-let streamWatchdog = null
+let esQuietReopen = false
+const STREAM_PROBE_MS = 1000
+let probeTimer = null
+let probeBusy = false
+let probePending = false
 let statusTimer = null
 let booted = false
 
@@ -3238,6 +3239,10 @@ let lastEventSeq = 0
 
 function onServerEvent(ev) {
   if (view.value !== 'app') return
+  if (ev.type === 'hello') {
+    if (typeof ev.seq === 'number') lastEventSeq = ev.seq
+    return
+  }
   if (typeof ev.seq === 'number') {
     if (lastEventSeq !== 0 && ev.seq > lastEventSeq + 1) {
       loadFolders()
@@ -3322,57 +3327,81 @@ function onServerEvent(ev) {
   }
 }
 
-function noteStreamAlive() {
-  lastStreamAt = Date.now()
-  armStreamWatchdog()
+function startStreamProbe() {
+  if (probeTimer) return
+  probeTimer = setInterval(() => {
+    void reconcileStream()
+  }, STREAM_PROBE_MS)
 }
 
-function armStreamWatchdog() {
-  clearTimeout(streamWatchdog)
-  streamWatchdog = null
-  if (!es) return
-  const remain = STREAM_SILENCE_LIMIT_MS - (Date.now() - lastStreamAt)
-  streamWatchdog = setTimeout(checkStreamAlive, Math.max(remain, 0))
+function stopStreamProbe() {
+  clearInterval(probeTimer)
+  probeTimer = null
 }
 
-function checkStreamAlive() {
-  if (!es || view.value !== 'app') return
-  if (Date.now() - lastStreamAt >= STREAM_SILENCE_LIMIT_MS) {
+async function reconcileStream() {
+  if (view.value !== 'app') return
+  if (probeBusy) {
+    probePending = true
+    return
+  }
+  probeBusy = true
+  try {
+    let serverSeq = null
+    try {
+      const st = await api.getEventVersion()
+      if (st && typeof st.seq === 'number') serverSeq = st.seq
+    } catch {
+      return
+    }
+    if (serverSeq === null || serverSeq === lastEventSeq) return
+    lastEventSeq = serverSeq
+    loadFolders()
+    rebuildList()
+    loadStatuses()
+    void rebuildSendState()
+    restartEvents()
+  } finally {
+    probeBusy = false
+    if (probePending) {
+      probePending = false
+      void reconcileStream()
+    }
+  }
+}
+
+function restartEvents() {
+  esQuietReopen = true
+  if (es) {
     es.close()
     es = null
-    esWasDown = true
-    scheduleReconnect()
-  } else {
-    armStreamWatchdog()
   }
+  connectEvents()
 }
 
 function connectEvents() {
   disconnectEvents()
+  startStreamProbe()
   try {
     es = new EventSource('/api/events')
   } catch {
     scheduleReconnect()
     return
   }
-  lastStreamAt = Date.now()
-  armStreamWatchdog()
   es.onopen = () => {
-    noteStreamAlive()
-    const wasReconnect = esWasDown
+    const quiet = esQuietReopen
     esWasDown = false
-    if (wasReconnect && view.value === 'app') {
-      checkVersion()
-      loadFolders()
-      rebuildList()
-      loadStatuses()
-      obFlush()
-      void flushUndoKeyWaiters()
-      void rebuildSendState()
-    }
+    esQuietReopen = false
+    if (quiet || view.value !== 'app') return
+    checkVersion()
+    loadFolders()
+    rebuildList()
+    loadStatuses()
+    obFlush()
+    void flushUndoKeyWaiters()
+    void rebuildSendState()
   }
   es.onmessage = (e) => {
-    noteStreamAlive()
     try {
       onServerEvent(JSON.parse(e.data))
     } catch {
@@ -3403,9 +3432,17 @@ async function checkVersion() {
 function onVisibility() {
   if (!document.hidden && view.value === 'app') {
     checkVersion()
-    checkStreamAlive()
+    void reconcileStream()
     obFlush()
   }
+}
+
+function onPageShow() {
+  void reconcileStream()
+}
+
+function onWindowFocus() {
+  void reconcileStream()
 }
 
 function scheduleReconnect() {
@@ -3417,8 +3454,7 @@ function scheduleReconnect() {
 
 function disconnectEvents() {
   clearTimeout(esTimer)
-  clearTimeout(streamWatchdog)
-  streamWatchdog = null
+  stopStreamProbe()
   if (es) {
     es.close()
     es = null
@@ -5002,7 +5038,7 @@ const online = ref(navigator.onLine)
 function onOnlineChange() {
   online.value = navigator.onLine
   if (online.value && view.value === 'app') {
-    refreshData()
+    void reconcileStream()
     obFlush()
   }
 }
@@ -5012,6 +5048,8 @@ onMounted(() => {
   window.addEventListener('pagehide', flushSwipeSends)
   window.addEventListener('beforeunload', flushSwipeSends)
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('pageshow', onPageShow)
+  window.addEventListener('focus', onWindowFocus)
   window.addEventListener('keydown', onGlobalKey)
   window.addEventListener('online', onOnlineChange)
   window.addEventListener('offline', onOnlineChange)
@@ -5027,6 +5065,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('hashchange', onHashChange)
   document.removeEventListener('visibilitychange', onVisibility)
+  window.removeEventListener('pageshow', onPageShow)
+  window.removeEventListener('focus', onWindowFocus)
   window.removeEventListener('keydown', onGlobalKey)
   window.removeEventListener('online', onOnlineChange)
   window.removeEventListener('offline', onOnlineChange)

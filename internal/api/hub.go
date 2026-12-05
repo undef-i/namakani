@@ -23,15 +23,27 @@ func newHub() *hub {
 }
 
 func (h *hub) subscribe() (chan []byte, func()) {
+	ch, unsub, _ := h.subscribeSeq()
+	return ch, unsub
+}
+
+func (h *hub) subscribeSeq() (chan []byte, func(), int64) {
 	ch := make(chan []byte, 32)
 	h.mu.Lock()
 	h.subs[ch] = struct{}{}
+	seq := h.seq
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()
 		delete(h.subs, ch)
 		h.mu.Unlock()
-	}
+	}, seq
+}
+
+func (h *hub) currentSeq() int64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.seq
 }
 
 func (h *hub) broadcast(v any) {
@@ -64,9 +76,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
-	ch, unsub := s.hub.subscribe()
+	ch, unsub, startSeq := s.hub.subscribeSeq()
 	defer unsub()
 	fmt.Fprint(w, ": connected\n\n")
+	fmt.Fprintf(w, "data: {\"type\":\"hello\",\"seq\":%d}\n\n", startSeq)
 	flusher.Flush()
 	heartbeat := time.NewTicker(eventsHeartbeatInterval)
 	defer heartbeat.Stop()
@@ -85,6 +98,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+func (s *Server) handleEventVersion(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"seq": s.hub.currentSeq()})
 }
 
 type placedRow struct {

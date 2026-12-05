@@ -143,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/drafts", s.authOnly(s.handleSaveDraft))
 	mux.HandleFunc("GET /api/search", s.authOnly(s.handleSearch))
 	mux.HandleFunc("GET /api/events", s.authOnly(s.handleEvents))
+	mux.HandleFunc("GET /api/events/version", s.authOnly(s.handleEventVersion))
 	mux.HandleFunc("GET /api/settings/app", s.authOnly(s.handleGetAppSettings))
 	mux.HandleFunc("PUT /api/settings/app", s.authOnly(s.handlePutAppSettings))
 	mux.HandleFunc("GET /api/settings/access-tokens", s.sessionOnly(s.handleListAccessTokens))

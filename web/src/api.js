@@ -85,6 +85,7 @@ async function reqList(path) {
 const post = (path, body) => req(path, { method: 'POST', body: JSON.stringify(body ?? {}) })
 
 export const getState = () => req('/api/state')
+export const getEventVersion = () => req('/api/events/version')
 export const setup = (password) => post('/api/setup', { password })
 export const login = (password) => post('/api/login', { password })
 export const logout = () => post('/api/logout')
