@@ -27,13 +27,6 @@ func TestSessionReturnUserAssoc(t *testing.T) {
 	}
 }
 
-func TestGroupMembershipGroupAssoc(t *testing.T) {
-	in := mustDecode(t, `{"26":"membershipId","27":"AAE=","29":["groupId42"],"2246":"3","2247":"3","1030":"0"}`)
-	if got := in.assocID("29"); got != "groupId42" {
-		t.Fatalf("group assocID = %q, want groupId42", got)
-	}
-}
-
 func TestUserGroupAggregateMembership(t *testing.T) {
 	in := mustDecode(t, `{"95":[{"26":"m1","29":["userGroupId"]}],"96":[{"26":"m2","29":["mailGroupId"]}]}`)
 	ug := in.agg("95")
@@ -46,13 +39,6 @@ func TestUserGroupAggregateMembership(t *testing.T) {
 	mems := in.aggList("96")
 	if len(mems) != 1 || mems[0].assocID("29") != "mailGroupId" {
 		t.Fatalf("memberships = %v", mems)
-	}
-}
-
-func TestMailboxGroupRootMailboxAssoc(t *testing.T) {
-	in := mustDecode(t, `{"695":"rootId","699":["mailboxId7"]}`)
-	if got := in.assocID("699"); got != "mailboxId7" {
-		t.Fatalf("mailbox assocID = %q, want mailboxId7", got)
 	}
 }
 

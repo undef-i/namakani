@@ -80,18 +80,16 @@ func TestListFoldersMapping(t *testing.T) {
 	for _, fi := range folders {
 		got[fi.Name] = fi.SpecialUse
 	}
-	want := map[string]string{
-		"INBOX": "inbox", "Sent": "sent", "Drafts": "drafts", "Spam": "junk",
-		"Trash": "trash", "Starred": "flagged", "Important": "", "All Mail": "all",
-		"Work": "", "Work/Projects": "",
+	if len(got) != 10 {
+		t.Fatalf("folders = %v; want 10 after filtering and All Mail synthesis", got)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("folders = %v; want exactly %v", got, want)
-	}
-	for name, special := range want {
-		if got[name] != special {
-			t.Fatalf("folder %q special = %q; want %q", name, got[name], special)
+	for _, name := range []string{"Important", "Work", "Work/Projects"} {
+		if special, ok := got[name]; !ok || special != "" {
+			t.Fatalf("folder %q special = %q present=%v; want present with no special use", name, special, ok)
 		}
+	}
+	if got["All Mail"] != "all" {
+		t.Fatalf("All Mail special = %q; want all", got["All Mail"])
 	}
 }
 

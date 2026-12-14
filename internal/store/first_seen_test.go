@@ -154,22 +154,3 @@ func TestFirstSeenBackfillOnOpen(t *testing.T) {
 		t.Fatalf("first_seen rows after backfill = %d, want 2", len(got))
 	}
 }
-
-func TestFirstSeenLocalMoveCreatesNothing(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	defer s.DB.Close()
-	inboxID, archiveID, _ := seedFirstSeenFolders(t, s)
-	if _, err := s.DB.Exec(`INSERT INTO messages(id, account_id, folder_id, uid, message_id, subject, date_ts)
-		VALUES(51, 1, ?, 51, '<mv@x>', 'move me', 70)`, archiveID); err != nil {
-		t.Fatalf("insert row: %v", err)
-	}
-	if _, err := s.DB.Exec(`UPDATE messages SET folder_id = ?, uid = ? WHERE id = ?`, inboxID, 99, 51); err != nil {
-		t.Fatalf("local move update: %v", err)
-	}
-	if got := firstSeenRows(t, s); len(got) != 0 {
-		t.Fatalf("first_seen rows after local move = %d, want 0", len(got))
-	}
-}

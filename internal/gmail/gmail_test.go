@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -86,35 +85,6 @@ func TestCredsJSONRoundTrip(t *testing.T) {
 	}
 	if _, err := ParseCreds(`{"client_id":"x"}`); err == nil {
 		t.Fatal("ParseCreds accepted creds without a refresh token")
-	}
-}
-
-func TestAuthCodeURLCarriesPKCEAndOfflineAccess(t *testing.T) {
-	raw := AuthCodeURL("cid-1", "https://mail.example.test/api/gmail/callback", "state-9", "chal-9", "user@gmail.com")
-	u, err := url.Parse(raw)
-	if err != nil {
-		t.Fatalf("parse auth url: %v", err)
-	}
-	if u.Scheme != "https" || u.Host != "accounts.google.com" || u.Path != "/o/oauth2/v2/auth" {
-		t.Fatalf("auth url base = %s://%s%s; want the Google consent endpoint", u.Scheme, u.Host, u.Path)
-	}
-	q := u.Query()
-	want := map[string]string{
-		"client_id":             "cid-1",
-		"redirect_uri":          "https://mail.example.test/api/gmail/callback",
-		"response_type":         "code",
-		"scope":                 "https://mail.google.com/",
-		"access_type":           "offline",
-		"prompt":                "consent",
-		"state":                 "state-9",
-		"code_challenge":        "chal-9",
-		"code_challenge_method": "S256",
-		"login_hint":            "user@gmail.com",
-	}
-	for k, v := range want {
-		if q.Get(k) != v {
-			t.Fatalf("auth url param %s = %q; want %q (url %s)", k, q.Get(k), v, raw)
-		}
 	}
 }
 

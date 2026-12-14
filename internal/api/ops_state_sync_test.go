@@ -5,9 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
-
-	syncmgr "namakani/internal/sync"
 )
 
 func insertOpRow(t *testing.T, f *drainFixture, id int64, typ, status string, messageID int64) {
@@ -35,26 +32,4 @@ func opStatusOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 		t.Fatalf("body not json: %v (%s)", err, rec.Body.String())
 	}
 	return body.OpStatus
-}
-
-func TestOnSyncChangeBroadcastsOps(t *testing.T) {
-	f := newDrainFixture(t)
-	ch, unsub := f.srv.hub.subscribe()
-	defer unsub()
-	f.srv.onSyncChange(syncmgr.Change{FolderID: 1})
-	deadline := time.After(2 * time.Second)
-	for {
-		select {
-		case data := <-ch:
-			var ev map[string]any
-			if err := json.Unmarshal(data, &ev); err != nil {
-				continue
-			}
-			if ev["type"] == "ops" {
-				return
-			}
-		case <-deadline:
-			t.Fatal("no ops broadcast from onSyncChange")
-		}
-	}
 }

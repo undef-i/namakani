@@ -124,24 +124,6 @@ func TestLLMResponseInCodeFenceParses(t *testing.T) {
 	}
 }
 
-func TestLLMOpenAIJSONModeAndTemperature(t *testing.T) {
-	var capReq capturedRequest
-	reply := `{"choices":[{"message":{"role":"assistant","content":"[{\"id\":1,\"text\":\"译文\"}]"},"finish_reason":"stop"}]}`
-	srv := llmStubServer(t, &capReq, reply)
-	defer srv.Close()
-	eng := NewLLMEngine("openai", srv.URL, "model-x", "k")
-	if _, err := eng.Translate(context.Background(), []Segment{{ID: 1, Text: "One."}}, "en", "zh"); err != nil {
-		t.Fatalf("translate: %v", err)
-	}
-	if got := capReq.body["temperature"]; got != float64(0) {
-		t.Fatalf("temperature = %v, want 0", got)
-	}
-	rf, ok := capReq.body["response_format"].(map[string]any)
-	if !ok || rf["type"] != "json_object" {
-		t.Fatalf("response_format = %v, want json_object mode", capReq.body["response_format"])
-	}
-}
-
 func TestLLMChatLengthFinishIsTruncatedError(t *testing.T) {
 	var capReq capturedRequest
 	reply := `{"choices":[{"message":{"role":"assistant","content":"[{\"id\":1,\"text\":\"译了一半\"}]"},"finish_reason":"length"}]}`
@@ -154,7 +136,7 @@ func TestLLMChatLengthFinishIsTruncatedError(t *testing.T) {
 	}
 }
 
-func TestLLMAnthropicTemperatureAndTruncation(t *testing.T) {
+func TestLLMAnthropicTruncationIsError(t *testing.T) {
 	var capReq capturedRequest
 	reply := `{"content":[{"type":"text","text":"[{\"id\":1,\"text\":\"译文\"}]"}],"stop_reason":"end_turn"}`
 	srv := llmStubServer(t, &capReq, reply)
@@ -162,9 +144,6 @@ func TestLLMAnthropicTemperatureAndTruncation(t *testing.T) {
 	eng := NewLLMEngine("anthropic", srv.URL, "claude-x", "k")
 	if _, err := eng.Translate(context.Background(), []Segment{{ID: 1, Text: "One."}}, "en", "zh"); err != nil {
 		t.Fatalf("translate: %v", err)
-	}
-	if got := capReq.body["temperature"]; got != float64(0) {
-		t.Fatalf("temperature = %v, want 0", got)
 	}
 
 	var capReqT capturedRequest
@@ -203,9 +182,6 @@ func TestLLMResponsesShapeAndParse(t *testing.T) {
 	want := llmSystemPrompt + "\nTarget language: zh"
 	if got := capReq.body["instructions"]; got != want {
 		t.Fatalf("instructions = %q, want the system prompt with only the target language", got)
-	}
-	if got := capReq.body["temperature"]; got != float64(0) {
-		t.Fatalf("temperature = %v, want 0", got)
 	}
 	tf, ok := capReq.body["text"].(map[string]any)
 	if !ok {

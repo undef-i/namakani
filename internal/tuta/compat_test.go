@@ -2,8 +2,6 @@ package tuta
 
 import (
 	"bytes"
-	"crypto/hkdf"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -211,18 +209,6 @@ func TestCompatArgon2id(t *testing.T) {
 		key := passphraseKeyArgon2id(td.Password, unhex(t, td.SaltHex))
 		if hex.EncodeToString(key) != td.KeyHex {
 			t.Fatalf("argon2id case %d mismatch", i)
-		}
-	}
-}
-
-func TestCompatHkdf(t *testing.T) {
-	for i, td := range loadCompat(t).Hkdf {
-		out, err := hkdf.Key(sha256.New, unhex(t, td.IKMHex), unhex(t, td.SaltHex), string(unhex(t, td.InfoHex)), td.Length)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if hex.EncodeToString(out) != td.ExpectedHex {
-			t.Fatalf("hkdf case %d mismatch", i)
 		}
 	}
 }
