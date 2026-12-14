@@ -202,6 +202,7 @@ function onRowTouchEnd(e, it) {
 const subject = ref('')
 const html = ref('')
 const plainText = ref('')
+const plainTextMode = ref(false)
 const attachments = ref([])
 const draftId = ref(0)
 const schedId = ref(0)
@@ -409,6 +410,7 @@ function snapshot() {
     subject: subject.value,
     text: plainText.value,
     html: html.value,
+    plain: plainTextMode.value,
     atts: attachments.value.map((a) => a.filename + ':' + a.size),
   })
 }
@@ -416,7 +418,7 @@ function snapshot() {
 function payload() {
   const ed = editor.value
   const h = ed ? ed.getHTML() : html.value
-  const t = ed ? ed.getText() : plainText.value
+  const t = plainTextMode.value ? plainText.value : ed ? ed.getText() : plainText.value
   return {
     account_id: Number(accountId.value),
     to: allChips(toChips.value, toSearch.value).join(', '),
@@ -424,7 +426,7 @@ function payload() {
     bcc: allChips(bccChips.value, bccSearch.value).join(', '),
     subject: subject.value,
     text: t,
-    html: t.trim() === '' && !/<img/i.test(h) ? '' : h,
+    html: plainTextMode.value ? '' : t.trim() === '' && !/<img/i.test(h) ? '' : h,
     reply_to_id: props.initial.reply_to_id ?? 0,
     draft_id: draftId.value,
     attachments: attachments.value.map((a) => ({
@@ -433,6 +435,18 @@ function payload() {
       data_b64: a.data_b64,
     })),
   }
+}
+
+function setPlainTextMode(v) {
+  if (v && /<img/i.test(editor.value?.getHTML() || html.value)) {
+    error.value = t('正文含内嵌图片，先删除图片再打开纯文本')
+    return
+  }
+  if (error.value === t('正文含内嵌图片，先删除图片再打开纯文本')) error.value = ''
+  if (!v && plainTextMode.value && editor.value) {
+    editor.value.commands.setContent(plainText.value ? textToHTML(plainText.value) : '<p></p>')
+  }
+  plainTextMode.value = !!v
 }
 
 function fmtSize(n) {
@@ -511,6 +525,7 @@ function applyInit(init) {
     existing: a.file,
   }))
   draftId.value = init.draft_id ?? 0
+  plainTextMode.value = !!((init.draft_id || init.sched_id) && !init.html && (init.text || '').trim())
   schedClientKey = ''
   schedId.value = init.sched_id ?? 0
   schedAt.value = init.sched_send_at ? new Date(init.sched_send_at * 1000) : null
@@ -549,6 +564,7 @@ function applyInit(init) {
     html.value = content
     plainText.value = ''
   }
+  if (plainTextMode.value) plainText.value = init.text ?? ''
   lastSavedJSON = snapshot()
   initializing = false
   loadContacts()
@@ -724,7 +740,7 @@ function autosave() {
   requestSave()
 }
 
-watch([accountId, toChips, ccChips, bccChips, subject, html, attachments], () => {
+watch([accountId, toChips, ccChips, bccChips, subject, html, plainText, plainTextMode, attachments], () => {
   if (!open.value) return
   clearTimeout(saveTimer)
   saveTimer = setTimeout(autosave, 2000)
@@ -1062,6 +1078,9 @@ function onKeydown(e) {
       <v-toolbar color="transparent" class="compose-headbar">
         <v-btn icon="mdi-close" variant="text" :aria-label="t('关闭')" :disabled="sending" @click.stop="closeCompose" />
         <v-toolbar-title>{{ title }}</v-toolbar-title>
+        <span v-if="savedAt" class="text-caption text-medium-emphasis ml-2 compose-saved">
+          {{ t('草稿已保存 {time}', { time: savedAt }) }}
+        </span>
         <v-spacer />
         <v-btn
           v-if="lgAndUp"
@@ -1341,7 +1360,7 @@ function onKeydown(e) {
           </div>
 
           <div v-show="!suggActive" class="compose-editor">
-            <div class="compose-toolbar">
+            <div v-if="!plainTextMode" class="compose-toolbar">
               <v-btn
                 icon="mdi-undo"
                 size="small"
@@ -1477,7 +1496,14 @@ function onKeydown(e) {
                 @click="editor?.chain().focus().unsetAllMarks().clearNodes().run()"
               />
             </div>
-            <EditorContent :editor="editor" class="compose-editarea" />
+            <EditorContent v-show="!plainTextMode" :editor="editor" class="compose-editarea" />
+            <textarea
+              v-if="plainTextMode"
+              v-model="plainText"
+              class="compose-plainarea"
+              :disabled="busy || draftLoading"
+              spellcheck="false"
+            />
           </div>
 
           <div v-show="!suggActive" class="compose-pad">
@@ -1498,9 +1524,16 @@ function onKeydown(e) {
             {{ t('添加附件') }}
           </v-btn>
           <input ref="fileInput" type="file" multiple class="d-none" @change="onFilesChosen" />
-          <span v-if="savedAt" class="text-caption text-medium-emphasis ml-1">
-            {{ t('草稿已保存 {time}', { time: savedAt }) }}
-          </span>
+          <v-switch
+            :model-value="plainTextMode"
+            :label="t('纯文本')"
+            color="primary"
+            density="compact"
+            hide-details
+            :disabled="busy || draftLoading"
+            class="ml-2 compose-plain-switch"
+            @update:model-value="setPlainTextMode"
+          />
           <v-spacer />
           <v-btn
             icon="mdi-trash-can-outline"
@@ -1759,6 +1792,15 @@ function onKeydown(e) {
   flex: none;
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
+.compose-plain-switch {
+  flex: none;
+}
+.compose-plain-switch .v-label {
+  white-space: nowrap;
+}
+.compose-saved {
+  white-space: nowrap;
+}
 .compose-editor {
   display: flex;
   flex-direction: column;
@@ -1821,6 +1863,27 @@ function onKeydown(e) {
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+.compose-plainarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  resize: none;
+  padding: 12px 16px;
+  background: transparent;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-y: auto;
+}
+.compose-root-mobile .compose-plainarea {
+  flex: none;
+  min-height: 180px;
+  overflow-y: visible;
 }
 .compose-editarea .ProseMirror {
   flex: 1;

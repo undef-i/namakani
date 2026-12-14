@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"time"
 
+	"github.com/emersion/go-message"
 	"github.com/emersion/go-message/mail"
 )
 
@@ -55,6 +56,21 @@ func BuildMessage(in ComposeInput) ([]byte, error) {
 	}
 	if in.References != "" {
 		h.Set("References", in.References)
+	}
+	if in.HTML == "" && len(in.Attachments) == 0 {
+		h.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
+		h.Set("Content-Transfer-Encoding", "quoted-printable")
+		w, err := message.CreateWriter(&buf, h.Header)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Write([]byte(in.Text)); err != nil {
+			return nil, err
+		}
+		if err := w.Close(); err != nil {
+			return nil, err
+		}
+		return buf.Bytes(), nil
 	}
 	w, err := mail.CreateWriter(&buf, h)
 	if err != nil {
