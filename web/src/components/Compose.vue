@@ -448,6 +448,25 @@ function setPlainTextMode(v) {
   plainTextMode.value = !!v
 }
 
+const plainArea = ref(null)
+
+function fitPlainArea() {
+  const el = plainArea.value
+  if (!el || lgAndUp.value) return
+  el.style.height = 'auto'
+  el.style.height = Math.max(180, el.scrollHeight) + 'px'
+}
+
+watch(plainTextMode, async (v) => {
+  if (!v) return
+  await nextTick()
+  fitPlainArea()
+})
+
+watch(plainText, () => {
+  fitPlainArea()
+})
+
 function fmtSize(n) {
   if (n < 1024) return n + ' B'
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
@@ -1496,10 +1515,12 @@ function onKeydown(e) {
             <EditorContent v-show="!plainTextMode" :editor="editor" class="compose-editarea" />
             <textarea
               v-if="plainTextMode"
+              ref="plainArea"
               v-model="plainText"
               class="compose-plainarea"
               :disabled="busy || draftLoading"
               spellcheck="false"
+              @input="fitPlainArea"
             />
           </div>
 
@@ -1867,7 +1888,7 @@ function onKeydown(e) {
 .compose-root-mobile .compose-plainarea {
   flex: none;
   min-height: 180px;
-  overflow-y: visible;
+  overflow-y: hidden;
 }
 .compose-editarea .ProseMirror {
   flex: 1;
