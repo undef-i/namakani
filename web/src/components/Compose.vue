@@ -231,7 +231,6 @@ const undoLeft = ref(0)
 const sendBar = ref('')
 const showCc = ref(false)
 const contacts = ref([])
-const contactsError = ref(false)
 let saveTimer = null
 let savePromise = null
 let savePending = null
@@ -472,11 +471,9 @@ function fmtDateTime(d) {
 }
 
 async function loadContacts() {
-  contactsError.value = false
   try {
     contacts.value = await api.getContacts()
   } catch {
-    contactsError.value = true
   }
 }
 
@@ -1217,10 +1214,6 @@ function onKeydown(e) {
                 </span>
               </button>
               </div>
-            <div v-if="contactsError" class="crow">
-              <span class="clabel"></span>
-              <span class="text-caption text-error">{{ t('联系人加载失败，输入时不会有建议') }}</span>
-            </div>
             <div v-if="showCc" v-show="!(suggActive && focusedField === 'to')" class="crow">
               <span class="clabel">{{ t('抄送') }}</span>
               <v-combobox
