@@ -2681,7 +2681,7 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := s.appendCopy(key, req.AccountID, "drafts",
-		[]imap.Flag{imap.FlagDraft}, mail.FlagSeen|mail.FlagDraft, out)
+		[]imap.Flag{imap.FlagSeen, imap.FlagDraft}, mail.FlagSeen|mail.FlagDraft, out)
 	if err != nil {
 		writeUserErr(w, http.StatusBadGateway, "failed to save the draft", err)
 		return

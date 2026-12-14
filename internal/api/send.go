@@ -500,7 +500,7 @@ func (s *Server) materializeScheduledDraft(key []byte, o *store.Op, sp *sendOpPa
 		return 0, err
 	}
 	draftID, err := s.appendCopy(key, o.AccountID, "drafts",
-		[]imap.Flag{imap.FlagDraft}, mail.FlagSeen|mail.FlagDraft, out)
+		[]imap.Flag{imap.FlagSeen, imap.FlagDraft}, mail.FlagSeen|mail.FlagDraft, out)
 	if err != nil {
 		return 0, err
 	}
@@ -620,7 +620,7 @@ func (s *Server) handleCancelScheduled(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	draftID, err := s.appendCopy(key, o.AccountID, "drafts",
-		[]imap.Flag{imap.FlagDraft}, mail.FlagSeen|mail.FlagDraft, out)
+		[]imap.Flag{imap.FlagSeen, imap.FlagDraft}, mail.FlagSeen|mail.FlagDraft, out)
 	if err != nil {
 		writeUserErr(w, http.StatusBadGateway, "failed to save the draft", err)
 		return
