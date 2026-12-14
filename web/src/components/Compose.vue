@@ -1075,9 +1075,6 @@ function onKeydown(e) {
       <v-toolbar color="transparent" class="compose-headbar">
         <v-btn icon="mdi-close" variant="text" :aria-label="t('关闭')" :disabled="sending" @click.stop="closeCompose" />
         <v-toolbar-title>{{ title }}</v-toolbar-title>
-        <span v-if="savedAt" class="text-caption text-medium-emphasis ml-2 compose-saved">
-          {{ t('草稿已保存 {time}', { time: savedAt }) }}
-        </span>
         <v-spacer />
         <v-btn
           v-if="lgAndUp"
@@ -1097,6 +1094,13 @@ function onKeydown(e) {
         >
           <v-icon :icon="maximized ? 'mdi-arrow-collapse' : 'mdi-arrow-expand'" />
         </v-btn>
+        <v-btn
+          icon="mdi-format-text"
+          :variant="plainTextMode ? 'tonal' : 'text'"
+          :disabled="busy || draftLoading"
+          :aria-label="t('纯文本')"
+          @click="setPlainTextMode(!plainTextMode)"
+        />
         <v-btn icon="mdi-send" variant="text" :disabled="busy || draftLoading" :loading="sending" :aria-label="t('发送')" @click="onSendClick" />
         <v-menu v-model="schedMenu" :close-on-content-click="false" location="bottom end" z-index="2600">
           <template #activator="{ props: mp }">
@@ -1517,16 +1521,9 @@ function onKeydown(e) {
             {{ t('添加附件') }}
           </v-btn>
           <input ref="fileInput" type="file" multiple class="d-none" @change="onFilesChosen" />
-          <v-switch
-            :model-value="plainTextMode"
-            :label="t('纯文本')"
-            color="primary"
-            density="compact"
-            hide-details
-            :disabled="busy || draftLoading"
-            class="ml-2 compose-plain-switch"
-            @update:model-value="setPlainTextMode"
-          />
+          <span v-if="savedAt" class="text-caption text-medium-emphasis ml-1 compose-saved">
+            {{ t('草稿已保存 {time}', { time: savedAt }) }}
+          </span>
           <v-spacer />
           <v-btn
             icon="mdi-trash-can-outline"
@@ -1784,12 +1781,6 @@ function onKeydown(e) {
 .compose-actions {
   flex: none;
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-.compose-plain-switch {
-  flex: none;
-}
-.compose-plain-switch .v-label {
-  white-space: nowrap;
 }
 .compose-saved {
   white-space: nowrap;
