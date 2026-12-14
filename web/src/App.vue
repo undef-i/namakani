@@ -744,6 +744,14 @@ function applySnapshot(batch, snap, startSeq, append = false, wm = null) {
           ? rowsInsertThreaded(rows, item, snapBelongs(snap))
           : rowsInsertFlat(rows, item, snapBelongs(snap))
       }
+      if (d.removed) {
+        if (placed) {
+          const ids = (d.removed.ids ?? []).filter((id) => (d.removed.pvs?.[id] ?? 0) > wm)
+          if (ids.length) rows = rowsApplyRemoved(rows, { ...d.removed, ids }).rows
+        } else {
+          rows = rowsApplyRemoved(rows, d.removed).rows
+        }
+      }
     } else if (d.type === 'removed') {
       if (placed) {
         const ids = (d.ev.ids ?? []).filter((id) => (d.ev.pvs?.[id] ?? 0) > wm)
@@ -817,6 +825,7 @@ function replayEntryDeltas(entry, snap) {
     if (deltaInCtx(d, snap)) {
       if (d.type === 'msg') {
         for (const item of d.items) rows = rowsInsertThreaded(rows, item, belongs)
+        if (d.removed) rows = rowsApplyRemoved(rows, d.removed).rows
       } else if (d.type === 'removed') {
         rows = rowsApplyRemoved(rows, d.ev).rows
       } else if (d.type === 'flags') {
@@ -3171,9 +3180,9 @@ function applyFlagsInput(items) {
   patchAuxFlags(items.map((it) => ({ id: it.id, flags: currentFlags(it.id, it.flags) })))
 }
 
-function applyMessagesInput(items) {
-  if (!items?.length) return
-  journalDelta({ type: 'msg', items })
+function applyMessagesInput(items, removed) {
+  if (!items?.length && !removed) return
+  journalDelta({ type: 'msg', items, removed })
   journalRows(items)
   let rows = baseRows.value
   const groupedView = !searching.value
@@ -3193,8 +3202,19 @@ function applyMessagesInput(items) {
       }
     }
   }
+  let removedGap = false
+  if (removed) {
+    const res = rowsApplyRemoved(rows, removed)
+    rows = res.rows
+    removedGap = res.gap
+    const ids = new Set(removed.ids ?? [])
+    if (convo.value && ids.size) {
+      convo.value = { ...convo.value, msgs: convo.value.msgs.filter((m) => !ids.has(m.id)) }
+    }
+  }
   baseRows.value = rows
   snapEpoch = listEpoch
+  if (removedGap && !searching.value) rebuildList()
   let retiredAny = false
   for (const it of [...intents.value.values()]) {
     if (it.kind === 'restore') settleRestoreIntent(it)
@@ -3256,7 +3276,7 @@ function onServerEvent(ev) {
   if (ev.type === 'messages') {
     const beforeCount = messages.value.length
     const guardAnchor = selected.value || convo.value ? captureListAnchor() : null
-    applyMessagesInput(ev.items ?? [])
+    applyMessagesInput(ev.items ?? [], ev.removed)
     if (guardAnchor) nextTick(() => restoreListAnchor(guardAnchor))
     if (listSnap.value.kind === 'search' && listSnap.value.query) markSearchDirty()
     if (

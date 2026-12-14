@@ -109,9 +109,9 @@ type placedRow struct {
 	Pv int64 `json:"pv"`
 }
 
-func (s *Server) broadcastMessages(ids []int64) {
+func (s *Server) messagesEvent(ids []int64) (map[string]any, bool) {
 	if len(ids) == 0 {
-		return
+		return nil, false
 	}
 	if pending := s.st.PendingExpungeSet(ids); len(pending) > 0 {
 		keep := make([]int64, 0, len(ids))
@@ -123,17 +123,35 @@ func (s *Server) broadcastMessages(ids []int64) {
 		ids = keep
 	}
 	if len(ids) == 0 {
-		return
+		return nil, false
 	}
 	rows := s.messageRowsByIDs(ids)
-	if len(rows) > 0 {
-		pvs, _ := s.st.PlacementVersions(ids)
-		items := make([]placedRow, 0, len(rows))
-		for _, r := range rows {
-			items = append(items, placedRow{r, pvs[r.ID]})
-		}
-		s.hub.broadcast(map[string]any{"type": "messages", "items": items})
+	if len(rows) == 0 {
+		return nil, false
 	}
+	pvs, _ := s.st.PlacementVersions(ids)
+	items := make([]placedRow, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, placedRow{r, pvs[r.ID]})
+	}
+	return map[string]any{"type": "messages", "items": items}, true
+}
+
+func (s *Server) broadcastMessages(ids []int64) {
+	if ev, ok := s.messagesEvent(ids); ok {
+		s.hub.broadcast(ev)
+	}
+}
+
+func (s *Server) broadcastReplaced(ids []int64, folderID int64, removedIDs []int64) {
+	ev, ok := s.messagesEvent(ids)
+	if !ok {
+		s.broadcastRemoved(folderID, removedIDs)
+		return
+	}
+	pvs, _ := s.st.PlacementVersions(removedIDs)
+	ev["removed"] = map[string]any{"folder_id": folderID, "ids": removedIDs, "pvs": pvs}
+	s.hub.broadcast(ev)
 }
 
 func (s *Server) broadcastFlags(ids []int64) {

@@ -53,7 +53,7 @@ type Server struct {
 	connFailMu    sync.Mutex
 	connFail      map[int64]*connFailState
 	drainOpen     func(ctx context.Context, key []byte, accountID int64) (mail.Conn, error)
-	appendOpen    func(key []byte, accountID int64) (mail.Conn, error)
+	connOpen    func(key []byte, accountID int64) (mail.Conn, error)
 	sendDeliver   func(key []byte, out *outgoing) (string, error)
 	sendFileCopy  func(key []byte, out *outgoing, sentID string) (int64, error)
 	loginMu       sync.Mutex
@@ -89,7 +89,7 @@ func New(st *store.Store, uiFS fs.FS, mgr *syncmgr.Manager) *Server {
 	s := &Server{st: st, uiFS: uiFS, mgr: mgr, hub: newHub(), keys: make(map[string][]byte), tgSeen: make(map[string]tgChat), protonAuth: make(map[string]protonAuthEntry), gmailAuth: make(map[string]gmailAuthEntry), gmailPending: make(map[string]gmailPendingEntry), gmailReauth: make(map[string]gmailReauthEntry), drainWake: make(chan struct{}, 1), drainWaves: make(map[int64]*drainWave), connFail: make(map[int64]*connFailState), trMgr: translate.NewManager(filepath.Join(st.DataDir(), "models"))}
 	s.claimStuckSecs = store.BackoffSeconds(1 << 30)
 	s.drainOpen = s.openDrainConn
-	s.appendOpen = s.openConn
+	s.connOpen = s.openConn
 	go st.WarmBodyBytes()
 	s.tgReconcile()
 	go s.drainLoop()
@@ -2553,7 +2553,7 @@ func (s *Server) appendCopy(key []byte, accountID int64, special string,
 		folderID, out.messageID).Scan(&existing); err == nil {
 		return existing, nil
 	}
-	cl, err := s.appendOpen(key, accountID)
+	cl, err := s.connOpen(key, accountID)
 	if err != nil {
 		return 0, err
 	}
@@ -2650,7 +2650,7 @@ func (s *Server) deleteMessageEverywhere(key []byte, messageID int64) error {
 	if err != nil {
 		return err
 	}
-	cl, err := s.openConn(key, route.AccountID)
+	cl, err := s.connOpen(key, route.AccountID)
 	if err != nil {
 		return err
 	}
@@ -2686,18 +2686,29 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 		writeUserErr(w, http.StatusBadGateway, "failed to save the draft", err)
 		return
 	}
-	s.broadcastMessages([]int64{id})
 	warning := ""
+	var removedFolder int64
+	var removedIDs []int64
 	if req.DraftID > 0 && req.DraftID != id {
 		route, rerr := s.st.MessageRoute(req.DraftID)
 		if err := s.deleteMessageEverywhere(key, req.DraftID); err != nil {
 			warning = "the new draft was saved, but deleting the old draft failed: " + err.Error()
 		} else if rerr == nil {
-			s.broadcastRemoved(route.FolderID, []int64{req.DraftID})
+			removedFolder = route.FolderID
+			removedIDs = []int64{req.DraftID}
 		}
 	}
-	if fid, _, ok, _ := s.st.FolderBySpecial(req.AccountID, "drafts"); ok {
-		s.broadcastFolder(fid)
+	if len(removedIDs) > 0 {
+		s.broadcastReplaced([]int64{id}, removedFolder, removedIDs)
+	} else {
+		s.broadcastMessages([]int64{id})
+	}
+	draftsFolder, _, draftsOK, _ := s.st.FolderBySpecial(req.AccountID, "drafts")
+	if draftsOK {
+		s.broadcastFolder(draftsFolder)
+	}
+	if removedFolder > 0 && removedFolder != draftsFolder {
+		s.broadcastFolder(removedFolder)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "warning": warning})
 }

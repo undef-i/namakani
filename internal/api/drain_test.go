@@ -285,7 +285,7 @@ func newDrainFixture(t *testing.T) *drainFixture {
 	srv.drainOpen = func(ctx context.Context, key []byte, accountID int64) (mail.Conn, error) {
 		return p.conn(), nil
 	}
-	srv.appendOpen = func(key []byte, accountID int64) (mail.Conn, error) {
+	srv.connOpen = func(key []byte, accountID int64) (mail.Conn, error) {
 		return p.conn(), nil
 	}
 	return &drainFixture{srv: srv, st: st, p: p}
